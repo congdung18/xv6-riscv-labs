@@ -128,6 +128,7 @@ static uint64 (*syscalls[])(void) = {
 [SYS_close]   sys_close,
 };
 
+// Sửa ở đây để báo tên syscall
 void
 syscall(void)
 {
