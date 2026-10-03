@@ -4,6 +4,8 @@ Tài liệu này đi theo thứ tự các mục của [`Lab0_System_Call.pdf`](L
 
 Để luyện trình bày, xem [35 câu hỏi vấn đáp kèm câu trả lời, source và kịch bản cho ba người](Lab0_Van_Dap.md).
 
+Để học từ đầu, đọc [giải thích nền tảng xv6 và toàn bộ luồng trace, kèm mô hình, bảng, source và dẫn trang sách](Lab0_Giai_Thich_Tu_Nen_Tang.md).
+
 ## 1. General rule — Quy định chung
 
 Nhóm tối đa ba sinh viên. PDF quy định các bài làm giống nhau sẽ bị chấm 0 cho **toàn bộ buổi thực hành**, kể cả khi những bài khác có điểm. Mỗi thành viên phải hiểu phần mình làm và toàn bộ luồng system call vì mục 3 có phỏng vấn trực tiếp.

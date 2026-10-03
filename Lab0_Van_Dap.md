@@ -4,6 +4,8 @@
 
 Mỗi câu có câu trả lời để nói, giải thích thêm khi cần và source nên mở. Tên hàm là mốc tra cứu chính vì số dòng có thể thay đổi khi sửa code. Nền tảng đọc sách theo đề: Chapter 2 và Chapter 4 §§4.3–4.4; xem liên kết sách và lưu ý phiên bản trong §8 của ghi chú chính.
 
+Nếu chưa hiểu một khái niệm trong câu trả lời, tra [tài liệu học từ nền tảng có mô hình và giải thích source](Lab0_Giai_Thich_Tu_Nen_Tang.md) trước khi luyện nói.
+
 ## A. Mục tiêu và cách suy ra thiết kế
 
 **1. Đồ án yêu cầu làm gì và chứng minh được điều gì?**
