@@ -91,3 +91,14 @@ sys_uptime(void)
   release(&tickslock);
   return xticks;
 }
+
+uint64
+sys_trace(void)
+{
+  int mask;
+
+  // Tham số nguyên thứ nhất nằm trong a0 của trapframe; argint đọc từ đó.
+  argint(0, &mask);
+  myproc()->trace_mask = mask;
+  return 0;
+}
