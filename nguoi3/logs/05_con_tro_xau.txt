@@ -1,0 +1,39 @@
+$ p3test ptr
+PASS fstat(fd, &st) hop le -> 0
+INFO sizeof(struct stat)=24, README size=2292
+PASS fstat(fd, 0) -> -1 (trang text user khong co PTE_W)
+PASS fstat(fd, 0xFFFF..F) -> -1 (>= MAXVA)
+PASS fstat(99, &st) -> -1 (fd sai, khong cham den con tro)
+INFO sz canh trang = 0x6000
+PASS fstat(fd, sz) -> -1 (trang chua map)
+PASS fstat vat qua cuoi vung map -> -1
+INFO copyout khong nguyen tu: 8/8 byte dau da bi ghi truoc khi that bai
+PASS fstat(fd, guard page duoi stack) -> -1
+INFO write(file, guard, 4) = -1
+PASS write(file, guard page) -> -1 (copyin that bai)
+PASS fstat(fd, TRAPFRAME) -> -1 (co PTE_W nhung khong co PTE_U)
+PASS write(file, TRAMPOLINE, 4) -> -1 (copyin: khong co PTE_U)
+PASS read(fd, TRAMPOLINE, 4) -> -1 (copyout: trang chi-doc, khong U)
+INFO read(fd, 0, 100) = -1
+PASS read vao dia chi chi-doc -> -1
+PASS read vao 0xFFFF..F -> -1
+PASS write(file, 0xFFFF..F, 10) -> -1
+INFO write(pipe, bad, 10) = 0
+PASS write(pipe, bad) -> 0 (pipewrite 'break', tra so byte da chep)
+
+INFO write(console, bad, 10) = 0
+PASS write(console, bad) -> 0 (consolewrite tra i = 0)
+INFO write(file, sz+100, 4) = 4 (sz = top+100, cung trang con map)
+PASS copyin vuot p->sz nhung con trong trang da map -> thanh cong (4)
+PASS pipe(0) -> -1 (copyout vao text)
+PASS pipe(0xFFFF..F) -> -1
+PASS pipe that bai khong ro ri fd
+PASS exec(path=0xFFFF..F) -> -1 (argstr/copyinstr)
+PASS exec(argv=0xFFFF..F) -> -1 (fetchaddr)
+PASS exec(argv[1]=0xFFFF..F) -> -1 (fetchstr/copyinstr)
+PASS exec(40 doi so, > MAXARG=32) -> -1
+PASS exec(file khong ton tai) -> -1
+PASS fetchaddr tu choi addr+8 > sz du copyin se doc duoc (exec -> -1)
+PASS wait(0xFFFF..F) -> -1
+PASS con khong bi thu hoi khi copyout loi: wait lai -> pid con
+PASS ptr: 0 that bai
