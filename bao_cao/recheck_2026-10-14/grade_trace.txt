@@ -1,7 +1,0 @@
-make: 'kernel/kernel' is up to date.
-== Test trace 32 grep == trace 32 grep: OK (0.5s) 
-== Test trace close grep == trace close grep: OK (0.9s) 
-== Test trace exec + open grep == trace exec + open grep: OK (1.0s) 
-== Test trace all grep == trace all grep: OK (1.0s) 
-== Test trace nothing == trace nothing: OK (1.0s) 
-== Test trace children == trace children: OK (16.1s) 
