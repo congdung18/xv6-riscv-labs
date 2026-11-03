@@ -26,6 +26,7 @@ void            consputc(int);
 int             exec(char*, char**);
 
 // file.c
+struct sysinfo_file;
 struct file*    filealloc(void);
 void            fileclose(struct file*);
 struct file*    filedup(struct file*);
@@ -33,6 +34,15 @@ void            fileinit(void);
 int             fileread(struct file*, uint64, int n);
 int             filestat(struct file*, uint64 addr);
 int             filewrite(struct file*, uint64, int n);
+int             collect_file_info(struct sysinfo_file*, int);
+int             collect_file_info_locked(struct sysinfo_file*, int);
+int             count_active_files(void);
+int             file_to_id(struct file*);
+struct file*    id_to_file(int);
+extern struct spinlock info_meta_lock;
+extern uint64   info_epoch;
+void            info_meta_init(void);
+void            info_meta_bump(void);
 
 // fs.c
 void            fsinit(int);

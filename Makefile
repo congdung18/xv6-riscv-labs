@@ -196,6 +196,7 @@ UPROGS=\
 	$U/_zombie\
 	$U/_trace\
         $U/_p3test\
+        $U/_filetest\
 
 
 
