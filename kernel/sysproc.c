@@ -115,6 +115,7 @@ sys_sysinfo(void)
     return -1;
   struct sysinfo *snapshot = sysinfo_buf_get();
   if(collect_sysinfo(snapshot) == 0)
+    // Chỉ giữ sleeplock buffer; copyout có thể lỗi sau khi đã chép một phần.
     result = copyout(myproc()->pagetable, address,
                      (char *)snapshot, sizeof(*snapshot));
   sysinfo_buf_put();

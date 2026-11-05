@@ -2,7 +2,7 @@
 // Lab 1 — sysinfo: buffer, khóa metadata/epoch, điều phối snapshot và ghép
 // quan hệ file <-> tiến trình. (Lab1-C; thuật toán khóa do Lab1-B review.)
 //
-// Giao thức khóa (docs/lab1-contract.md §5):
+// Giao thức khóa (docs/lab1-contract.md):
 //   Thứ tự bắt buộc:  wait_lock -> p->lock -> info_meta_lock -> ftable.lock
 //
 //   info_meta_lock bảo vệ:
@@ -40,6 +40,7 @@ _Static_assert(SI_NOFILE == NOFILE, "SI_NOFILE phai bang NOFILE");
 // Buffer kernel dùng chung (~39 KB, lớn hơn một trang và lớn hơn kernel
 // stack 4 KB), nằm trong .bss của kernel. info_buf_lock là sleeplock vì
 // copyout có thể chạm nhiều trang; các lời gọi sysinfo được tuần tự hóa.
+// shortcut: tuần tự hóa sysinfo đủ cho lab; dùng buffer riêng nếu cần tăng throughput.
 static struct sleeplock info_buf_lock;
 static struct sysinfo info_buf;
 static int info_slot[SI_NPROC];      // procs[i] chụp từ proc[info_slot[i]]

@@ -127,6 +127,7 @@ allocproc(void)
   return 0;
 
 found:
+  // Công bố PID/USED cùng epoch để collector không ghép nhầm slot tái sử dụng.
   acquire(&info_meta_lock);
   p->pid = allocpid();
   p->state = USED;
@@ -199,6 +200,7 @@ collect_proc_info(struct sysinfo_proc *out, int *slots, int capacity)
   for(int index = 0; index < capacity; index++)
     slots[index] = -1;
 
+  // parent cần wait_lock; không giữ metadata khi lấy khóa từng proc.
   acquire(&wait_lock);
   for(entry = proc; entry < &proc[NPROC]; entry++){
     acquire(&entry->lock);
@@ -415,14 +417,8 @@ exit(int status)
 
   // Close all open files.
   for(int fd = 0; fd < NOFILE; fd++){
-    if(p->ofile[fd]){
-      struct file *f = p->ofile[fd];
-      acquire(&info_meta_lock);
-      p->ofile[fd] = 0;
-      info_epoch++;
-      release(&info_meta_lock);
-      fileclose(f);
-    }
+    if(p->ofile[fd])
+      fdrelease(p, fd);
   }
 
   begin_op();
@@ -528,6 +524,7 @@ scheduler(void)
         // before jumping back to us.
         p->state = RUNNING;
         c->proc = p;
+        // Đếm lượt được chọn, không phải tick/syscall; exec không reset trường này.
         p->sched_count++;
         swtch(&c->context, &p->context);
 
@@ -768,6 +765,7 @@ collect_proc_fds(struct sysinfo *out, int *slots)
   if(!sysinfo_meta_holding())
     panic("collect_proc_fds");
 
+  // Caller đã xác nhận epoch: slot/PID và ofile không đổi dưới metadata lock.
   for(i = 0; i < out->nproc; i++){
     struct proc *p = &proc[slots[i]];
     struct sysinfo_proc *sp = &out->procs[i];

@@ -25,7 +25,3 @@ barrier
 .DS_Store
 *.dSYM
 *.pcap
-*.pdf
-.idea/
-
-

@@ -59,7 +59,7 @@ filealloc(void)
   return 0;
 }
 
-// Increment ref count for file f.
+// Caller giữ metadata: tăng ref và công bố FD phải cùng một vùng khóa.
 struct file*
 filedup(struct file *f)
 {
@@ -115,7 +115,7 @@ filerelease(struct file *ff)
 }
 
 // Close file f.  (Decrement ref count, close when reaches 0.)
-// Chỉ dùng cho object CHƯA gắn vào FD nào (đường lỗi của open/pipe);
+// Dùng cho tham chiếu chưa công bố (đường lỗi của open/pipe);
 // gỡ một FD đang công bố phải dùng fdrelease().
 void
 fileclose(struct file *f)
@@ -297,5 +297,4 @@ filewrite(struct file *f, uint64 addr, int n)
 
   return ret;
 }
-
 
