@@ -8,7 +8,10 @@ struct spinlock;
 struct sleeplock;
 struct stat;
 struct superblock;
+struct sysinfo;
 struct sysinfo_proc;
+extern struct spinlock info_meta_lock;
+extern uint64 info_epoch;
 
 // bio.c
 void            binit(void);
@@ -27,7 +30,6 @@ void            consputc(int);
 int             exec(char*, char**);
 
 // file.c
-struct sysinfo_file;
 struct file*    filealloc(void);
 void            fileclose(struct file*);
 struct file*    filedup(struct file*);
@@ -35,15 +37,11 @@ void            fileinit(void);
 int             fileread(struct file*, uint64, int n);
 int             filestat(struct file*, uint64 addr);
 int             filewrite(struct file*, uint64, int n);
-int             collect_file_info(struct sysinfo_file*, int);
-int             collect_file_info_locked(struct sysinfo_file*, int);
-int             count_active_files(void);
-int             file_to_id(struct file*);
-struct file*    id_to_file(int);
-extern struct spinlock info_meta_lock;
-extern uint64   info_epoch;
-void            info_meta_init(void);
-void            info_meta_bump(void);
+int             filedecref(struct file*, struct file*);      // Lab1-B
+void            filerelease(struct file*);                   // Lab1-B
+void            fdrelease(struct proc*, int);                // Lab1-B
+int             file_index(struct file*);                    // Lab1-B
+int             collect_file_info(struct sysinfo*);          // Lab1-B
 
 // fs.c
 void            fsinit(int);
@@ -93,9 +91,6 @@ void            panic(char*) __attribute__((noreturn));
 void            printfinit(void);
 
 // proc.c
-extern struct spinlock info_meta_lock;
-extern uint64   info_epoch;
-int             collect_proc_info(struct sysinfo_proc*, int*, int);
 int             cpuid(void);
 void            exit(int);
 int             fork(void);
@@ -120,6 +115,18 @@ void            yield(void);
 int             either_copyout(int user_dst, uint64 dst, void *src, uint64 len);
 int             either_copyin(void *dst, int user_src, uint64 src, uint64 len);
 void            procdump(void);
+int             collect_proc_info(struct sysinfo_proc*, int*, int);    // Lab1-A
+int             collect_proc_fds(struct sysinfo*, int*);     // Lab1-A
+
+// sysinfo.c (Lab1-C)
+void            sysinfoinit(void);
+void            sysinfo_meta_acquire(void);
+void            sysinfo_meta_release(void);
+int             sysinfo_meta_holding(void);
+void            sysinfo_epoch_bump(void);
+struct sysinfo* sysinfo_buf_get(void);
+void            sysinfo_buf_put(void);
+int             collect_sysinfo(struct sysinfo*);
 
 // swtch.S
 void            swtch(struct context*, struct context*);

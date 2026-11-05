@@ -4,6 +4,7 @@
 #include "riscv.h"
 #include "spinlock.h"
 #include "proc.h"
+#include "sysinfo.h"
 #include "defs.h"
 
 struct cpu cpus[NCPU];
@@ -355,9 +356,8 @@ fork(void)
   // increment reference counts on open file descriptors.
   for(i = 0; i < NOFILE; i++){
     if(p->ofile[i]){
-      struct file *file = filedup(p->ofile[i]);
       acquire(&info_meta_lock);
-      np->ofile[i] = file;
+      np->ofile[i] = filedup(p->ofile[i]);
       info_epoch++;
       release(&info_meta_lock);
     }
@@ -758,4 +758,36 @@ procdump(void)
     printf("%d %s %s", p->pid, state, p->name);
     printf("\n");
   }
+}
+
+int
+collect_proc_fds(struct sysinfo *out, int *slots)
+{
+  int i, fd, id;
+
+  if(!sysinfo_meta_holding())
+    panic("collect_proc_fds");
+
+  for(i = 0; i < out->nproc; i++){
+    struct proc *p = &proc[slots[i]];
+    struct sysinfo_proc *sp = &out->procs[i];
+
+    if(p->pid != sp->pid){
+      printf("sysinfo: slot %d doi chu %d -> %d\n", slots[i], sp->pid, p->pid);
+      return -1;
+    }
+    for(fd = 0; fd < NOFILE; fd++){
+      struct file *f = p->ofile[fd];
+      if(f == 0)
+        continue;
+      if((id = file_index(f)) < 0){
+        printf("sysinfo: pid %d fd %d tro ngoai ftable\n", sp->pid, fd);
+        return -1;
+      }
+      sp->fds[sp->nfd].fd = fd;
+      sp->fds[sp->nfd].file_id = id;
+      sp->nfd++;
+    }
+  }
+  return 0;
 }

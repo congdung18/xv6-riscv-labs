@@ -20,45 +20,26 @@ struct {
   struct file file[NFILE];
 } ftable;
 
-struct spinlock info_meta_lock;
-uint64 info_epoch = 1;
-
 void
 fileinit(void)
 {
   initlock(&ftable.lock, "ftable");
-  initlock(&info_meta_lock, "info_meta");
-  info_epoch = 1;
-}
-
-void
-info_meta_init(void)
-{
-  initlock(&info_meta_lock, "info_meta");
-  info_epoch = 1;
-}
-
-void
-info_meta_bump(void)
-{
-  acquire(&info_meta_lock);
-  info_epoch++;
-  release(&info_meta_lock);
 }
 
 // Allocate a file structure.
-// Invariant: acquire info_meta_lock before ftable.lock to preserve hierarchy:
-// wait_lock -> p->lock -> info_meta_lock -> ftable.lock
 struct file*
 filealloc(void)
 {
   struct file *f;
 
-  acquire(&info_meta_lock);
+  sysinfo_meta_acquire();
   acquire(&ftable.lock);
   for(f = ftable.file; f < ftable.file + NFILE; f++){
     if(f->ref == 0){
       f->ref = 1;
+      // Lab1-B: khởi tạo metadata sạch để snapshot không đọc mode/type còn
+      // sót của lần dùng trước. Caller (sys_open, pipealloc) gán giá trị
+      // thật dưới info_meta_lock.
       f->type = FD_NONE;
       f->readable = 0;
       f->writable = 0;
@@ -69,12 +50,12 @@ filealloc(void)
       f->generation++;
       info_epoch++;
       release(&ftable.lock);
-      release(&info_meta_lock);
+      sysinfo_meta_release();
       return f;
     }
   }
   release(&ftable.lock);
-  release(&info_meta_lock);
+  sysinfo_meta_release();
   return 0;
 }
 
@@ -82,49 +63,141 @@ filealloc(void)
 struct file*
 filedup(struct file *f)
 {
-  acquire(&info_meta_lock);
+  if(!sysinfo_meta_holding())
+    panic("filedup metadata");
   acquire(&ftable.lock);
   if(f->ref < 1)
     panic("filedup");
   f->ref++;
   info_epoch++;
   release(&ftable.lock);
-  release(&info_meta_lock);
   return f;
 }
 
+// Lab1-B: phần "giảm ref" của fileclose, không ngủ, dùng được khi đang giữ
+// info_meta_lock (thứ tự info_meta_lock -> ftable.lock).
+// Trả 1 nếu đây là tham chiếu cuối: *ff nhận bản sao object để caller gọi
+// filerelease(ff) SAU KHI nhả mọi spinlock; slot trong ftable đã được trả.
+int
+filedecref(struct file *f, struct file *ff)
+{
+  if(!sysinfo_meta_holding())
+    panic("filedecref metadata");
+  acquire(&ftable.lock);
+  if(f->ref < 1)
+    panic("fileclose");
+  info_epoch++;
+  if(--f->ref > 0){
+    release(&ftable.lock);
+    return 0;
+  }
+  *ff = *f;
+  f->ref = 0;
+  f->type = FD_NONE;
+  f->readable = 0;
+  f->writable = 0;
+  release(&ftable.lock);
+  return 1;
+}
+
+// Lab1-B: phần dọn dẹp có thể ngủ (pipeclose, iput trong transaction).
+// ff là bản sao do filedecref trả về. Không được giữ spinlock nào.
+void
+filerelease(struct file *ff)
+{
+  if(ff->type == FD_PIPE){
+    pipeclose(ff->pipe, ff->writable);
+  } else if(ff->type == FD_INODE || ff->type == FD_DEVICE){
+    begin_op();
+    iput(ff->ip);
+    end_op();
+  }
+}
+
 // Close file f.  (Decrement ref count, close when reaches 0.)
-// Cleanup operations (pipeclose, iput) are executed AFTER releasing locks
-// to ensure no sleeping or transaction happens inside spinlocks.
+// Chỉ dùng cho object CHƯA gắn vào FD nào (đường lỗi của open/pipe);
+// gỡ một FD đang công bố phải dùng fdrelease().
 void
 fileclose(struct file *f)
 {
   struct file ff;
 
-  acquire(&info_meta_lock);
-  acquire(&ftable.lock);
-  if(f->ref < 1)
-    panic("fileclose");
-  if(--f->ref > 0){
-    info_epoch++;
-    release(&ftable.lock);
-    release(&info_meta_lock);
-    return;
-  }
-  ff = *f;
-  f->ref = 0;
-  f->type = FD_NONE;
-  info_epoch++;
-  release(&ftable.lock);
-  release(&info_meta_lock);
+  sysinfo_meta_acquire();
+  int last = filedecref(f, &ff);
+  sysinfo_meta_release();
+  if(last)
+    filerelease(&ff);
+}
 
-  if(ff.type == FD_PIPE){
-    pipeclose(ff.pipe, ff.writable);
-  } else if(ff.type == FD_INODE || ff.type == FD_DEVICE){
-    begin_op();
-    iput(ff.ip);
-    end_op();
+// Lab1-B: gỡ p->ofile[fd] và giảm ref của object trong CÙNG một vùng
+// info_meta_lock, nên mọi snapshot hoặc thấy cả FD lẫn ref cũ, hoặc không
+// thấy FD và ref đã giảm. Dọn pipe/inode sau khi nhả khóa.
+// p là tiến trình hiện tại (close/pipe) hoặc tiến trình đang exit.
+void
+fdrelease(struct proc *p, int fd)
+{
+  struct file *f, ff;
+  int last = 0;
+
+  sysinfo_meta_acquire();
+  f = p->ofile[fd];
+  p->ofile[fd] = 0;
+  info_epoch++;
+  if(f)
+    last = filedecref(f, &ff);
+  sysinfo_meta_release();
+
+  if(last)
+    filerelease(&ff);
+}
+
+// Lab1-B: chỉ số slot của f trong ftable (dùng làm file_id), -1 nếu f
+// không thuộc ftable. Không đọc nội dung *f.
+int
+file_index(struct file *f)
+{
+  if(f < ftable.file || f >= ftable.file + NFILE)
+    return -1;
+  return f - ftable.file;
+}
+
+// Lab1-B: chép mọi open-file object có ref > 0 vào out->files[], đặt
+// out->nfile. Caller giữ info_meta_lock; hàm tự lấy ftable.lock nên ref,
+// type và mode được đọc nhất quán. Không gọi ilock (có thể ngủ): inum đọc
+// được an toàn vì f giữ một tham chiếu tới inode và inum không đổi khi
+// inode còn được tham chiếu. Không trả con trỏ kernel ra ngoài.
+int
+collect_file_info(struct sysinfo *out)
+{
+  struct file *f;
+  int n = 0;
+
+  if(!sysinfo_meta_holding())
+    panic("collect_file_info");
+
+  acquire(&ftable.lock);
+  for(f = ftable.file; f < ftable.file + NFILE; f++){
+    if(f->ref <= 0)
+      continue;
+    struct sysinfo_file *sf = &out->files[n++];
+    sf->file_id = f - ftable.file;
+    switch(f->type){
+    case FD_PIPE:   sf->type = SI_FD_PIPE;   break;
+    case FD_INODE:  sf->type = SI_FD_INODE;  break;
+    case FD_DEVICE: sf->type = SI_FD_DEVICE; break;
+    default:        sf->type = SI_FD_NONE;   break;
+    }
+    sf->readable = f->readable ? 1 : 0;
+    sf->writable = f->writable ? 1 : 0;
+    sf->ref = f->ref;
+    if(f->type == FD_DEVICE)
+      sf->major = f->major;
+    if((f->type == FD_INODE || f->type == FD_DEVICE) && f->ip)
+      sf->inum = f->ip->inum;
   }
+  out->nfile = n;
+  release(&ftable.lock);
+  return n;
 }
 
 // Get metadata about file f.
@@ -223,104 +296,6 @@ filewrite(struct file *f, uint64 addr, int n)
   }
 
   return ret;
-}
-
-//
-// File collector and ID translation functions for Person B
-//
-
-// Map internal struct file pointer to global table slot index (0 .. NFILE-1)
-int
-file_to_id(struct file *f)
-{
-  if(f == 0)
-    return -1;
-  int id = (int)(f - ftable.file);
-  if(id < 0 || id >= NFILE)
-    return -1;
-  return id;
-}
-
-// Map slot index back to struct file pointer
-struct file*
-id_to_file(int file_id)
-{
-  if(file_id < 0 || file_id >= NFILE)
-    return 0;
-  return &ftable.file[file_id];
-}
-
-// Return total count of active file objects in ftable
-int
-count_active_files(void)
-{
-  int count = 0;
-  acquire(&ftable.lock);
-  for(int i = 0; i < NFILE; i++){
-    if(ftable.file[i].ref > 0)
-      count++;
-  }
-  release(&ftable.lock);
-  return count;
-}
-
-// Map internal FD_* enum to user ABI SYSINFO_TYPE_*
-static int
-file_type_to_abi(int type)
-{
-  switch(type){
-    case FD_PIPE:
-      return SYSINFO_TYPE_PIPE;
-    case FD_INODE:
-      return SYSINFO_TYPE_INODE;
-    case FD_DEVICE:
-      return SYSINFO_TYPE_DEVICE;
-    default:
-      return SYSINFO_TYPE_NONE;
-  }
-}
-
-// Collect active files into files buffer when caller already holds ftable.lock / metadata coordination
-int
-collect_file_info_locked(struct sysinfo_file *files, int max_files)
-{
-  if(files == 0 || max_files <= 0)
-    return -1;
-
-  int count = 0;
-  for(int i = 0; i < NFILE && count < max_files; i++){
-    struct file *f = &ftable.file[i];
-    if(f->ref > 0){
-      files[count].file_id = i;
-      files[count].type = file_type_to_abi(f->type);
-      files[count].readable = f->readable;
-      files[count].writable = f->writable;
-      files[count].ref = f->ref;
-      files[count].nusers = 0;
-      memset(files[count].user_pids, 0, sizeof(files[count].user_pids));
-      count++;
-    }
-  }
-  for(int i = count; i < max_files; i++){
-    files[i].file_id = -1;
-    files[i].type = SYSINFO_TYPE_NONE;
-    files[i].readable = 0;
-    files[i].writable = 0;
-    files[i].ref = 0;
-    files[i].nusers = 0;
-    memset(files[i].user_pids, 0, sizeof(files[i].user_pids));
-  }
-  return count;
-}
-
-// Collect active files with proper ftable locking
-int
-collect_file_info(struct sysinfo_file *files, int max_files)
-{
-  acquire(&ftable.lock);
-  int count = collect_file_info_locked(files, max_files);
-  release(&ftable.lock);
-  return count;
 }
 
 

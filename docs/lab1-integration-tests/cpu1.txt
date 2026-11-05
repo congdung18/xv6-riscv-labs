@@ -1,0 +1,214 @@
+CPUS=1
+
+xv6 kernel is booting
+
+init: starting sh
+$ sysinfotest
+LAB1 SYSINFO PASS
+$ filetest
+=== Person B (Nguyen Cong Dung - 24120043) File Tests Start ===
+[TEST F1] Open existing file and close... PASS
+[TEST F2] Open same path twice (independent offsets)... PASS
+[TEST F3] Open R and W on same path (mode enforcement)... PASS
+[TEST F4-F5] Dup and shared offset reading... PASS
+[TEST F6-F7] Fork inheritance and close isolation... PASS
+[TEST F9] Pipe communication and close semantics... PASS
+[TEST F10] NOFILE limit exhaustion and recovery... PASS
+[TEST F12] O_TRUNC on active file... PASS
+[TEST F13] Unlink open file and verify continued access... PASS
+=== All Person B File Tests PASSED ===
+$ trace 8388608 sysinfotest
+11: syscall sysinfo -> -1
+11: syscall sysinfo -> -1
+11: syscall sysinfo -> -1
+11: syscall sysinfo -> -1
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+14: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+13: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+15: syscall sysinfo -> 0
+11: syscall sysinfo -> 0
+LAB1 SYSINFO PASS
+$ trace 128 echo trace-regression
+16: syscall exec -> 2
+trace-regression
+$ usertests forkfork
+usertests starting
+test forkfork: OK
+ALL TESTS PASSED
+$ usertests reparent
+usertests starting
+test reparent: OK
+ALL TESTS PASSED
+$ usertests exitwait
+usertests starting
+test exitwait: OK
+ALL TESTS PASSED
+$ RESULT: PASS

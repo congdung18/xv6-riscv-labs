@@ -36,23 +36,23 @@ argfd(int n, int *pfd, struct file **pf)
 
 // Allocate a file descriptor for the given file.
 // Takes over file reference from caller on success.
-// Protected by info_meta_lock to coordinate with sysinfo snapshot readers.
+// Lab1-B: caller phải giữ info_meta_lock, vì đây là điểm công bố một liên
+// kết FD -> file mà sysinfo đọc từ CPU khác. Chỉ chạm ofile của proc hiện tại.
 static int
-fdalloc(struct file *f)
+fdalloc_locked(struct file *f)
 {
   int fd;
   struct proc *p = myproc();
 
-  acquire(&info_meta_lock);
+  if(!sysinfo_meta_holding())
+    panic("fdalloc");
   for(fd = 0; fd < NOFILE; fd++){
     if(p->ofile[fd] == 0){
       p->ofile[fd] = f;
       info_epoch++;
-      release(&info_meta_lock);
       return fd;
     }
   }
-  release(&info_meta_lock);
   return -1;
 }
 
@@ -64,11 +64,12 @@ sys_dup(void)
 
   if(argfd(0, 0, &f) < 0)
     return -1;
-  filedup(f);
-  if((fd = fdalloc(f)) < 0){
-    fileclose(f);
-    return -1;
-  }
+  // Lab1-B: gắn FD mới và tăng ref trong cùng vùng info_meta_lock; hết slot
+  // thì trả -1 mà không tăng ref. dup không tạo object/inode mới.
+  sysinfo_meta_acquire();
+  if((fd=fdalloc_locked(f)) >= 0)
+    filedup(f);
+  sysinfo_meta_release();
   return fd;
 }
 
@@ -109,11 +110,8 @@ sys_close(void)
 
   if(argfd(0, &fd, &f) < 0)
     return -1;
-  acquire(&info_meta_lock);
-  myproc()->ofile[fd] = 0;
-  info_epoch++;
-  release(&info_meta_lock);
-  fileclose(f);
+  // Lab1-B: gỡ slot + giảm ref nguyên tử với snapshot; dọn sau khi nhả khóa.
+  fdrelease(myproc(), fd);
   return 0;
 }
 
@@ -357,8 +355,11 @@ sys_open(void)
     return -1;
   }
 
-  // Pre-initialize metadata before publishing f into proc's ofile[]
-  acquire(&info_meta_lock);
+  // Lab1-B: khởi tạo metadata và công bố FD trong CÙNG vùng info_meta_lock,
+  // để snapshot không bao giờ thấy FD trỏ vào object FD_NONE/mode rác.
+  // Giữ ilock(ip) (sleeplock) rồi lấy spinlock là hợp lệ; trong vùng này
+  // không ngủ.
+  sysinfo_meta_acquire();
   if(ip->type == T_DEVICE){
     f->type = FD_DEVICE;
     f->major = ip->major;
@@ -370,9 +371,17 @@ sys_open(void)
   f->readable = !(omode & O_WRONLY);
   f->writable = (omode & O_WRONLY) || (omode & O_RDWR);
   info_epoch++;
-  release(&info_meta_lock);
-
-  if((fd = fdalloc(f)) < 0){
+  if((fd = fdalloc_locked(f)) < 0){
+    // Hết FD: trả object về trạng thái chưa khởi tạo để fileclose bên dưới
+    // chỉ trả slot ftable, không iput thêm (iunlockput đã nhả tham chiếu ip).
+    f->type = FD_NONE;
+    f->ip = 0;
+    f->major = 0;
+    f->readable = 0;
+    f->writable = 0;
+  }
+  sysinfo_meta_release();
+  if(fd < 0){
     fileclose(f);
     iunlockput(ip);
     end_op();
@@ -505,26 +514,25 @@ sys_pipe(void)
   if(pipealloc(&rf, &wf) < 0)
     return -1;
   fd0 = -1;
-  if((fd0 = fdalloc(rf)) < 0 || (fd1 = fdalloc(wf)) < 0){
-    if(fd0 >= 0){
-      acquire(&info_meta_lock);
+  fd1 = -1;
+  // Lab1-B: công bố cả hai FD trong một vùng info_meta_lock; nếu thiếu slot
+  // thì gỡ fd0 ngay trong vùng đó, rồi trả hai object ngoài khóa.
+  sysinfo_meta_acquire();
+  if((fd0 = fdalloc_locked(rf)) < 0 || (fd1 = fdalloc_locked(wf)) < 0){
+    if(fd0 >= 0)
       p->ofile[fd0] = 0;
-      info_epoch++;
-      release(&info_meta_lock);
-    }
+    info_epoch++;
+    sysinfo_meta_release();
     fileclose(rf);
     fileclose(wf);
     return -1;
   }
+  sysinfo_meta_release();
   if(copyout(p->pagetable, fdarray, (char*)&fd0, sizeof(fd0)) < 0 ||
      copyout(p->pagetable, fdarray+sizeof(fd0), (char *)&fd1, sizeof(fd1)) < 0){
-    acquire(&info_meta_lock);
-    p->ofile[fd0] = 0;
-    p->ofile[fd1] = 0;
-    info_epoch++;
-    release(&info_meta_lock);
-    fileclose(rf);
-    fileclose(wf);
+    // Lab1-B: rollback FD đã công bố bằng fdrelease (gỡ + giảm ref nguyên tử).
+    fdrelease(p, fd0);
+    fdrelease(p, fd1);
     return -1;
   }
   return 0;

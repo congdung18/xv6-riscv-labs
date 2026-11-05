@@ -1,61 +1,65 @@
-#ifndef _SYSINFO_H_
-#define _SYSINFO_H_
+#ifndef XV6_SYSINFO_H
+#define XV6_SYSINFO_H
+#include "procinfo.h"
 
-#include "param.h"
-
+// Lab 1 — ABI dùng chung giữa kernel và user cho syscall sysinfo().
 //
-// Lab 1 Sysinfo ABI Contract
-// Unified data contract between Person A (Proc), Person B (File/FD), and Person C (Integration/Syscall)
+// Hợp đồng (chi tiết trong docs/lab1-contract.md):
+//   int sysinfo(struct sysinfo *out);
+//   - 0  : kernel đã chép TOÀN BỘ sizeof(struct sysinfo) byte vào *out.
+//   - -1 : con trỏ không ghi được / thu thập thất bại; user phải bỏ cả buffer
+//          (copyout có thể đã ghi một phần trước khi gặp trang lỗi).
 //
+// File này được include bởi cả kernel và user, nên chỉ dùng kiểu trong
+// kernel/types.h, không dùng con trỏ kernel, spinlock hay struct proc/file.
+// Include kernel/types.h TRƯỚC file này.
 
-// File types for sysinfo ABI (matches kernel/file.h enum without exporting kernel pointers)
-#define SYSINFO_TYPE_NONE   0
-#define SYSINFO_TYPE_PIPE   1
-#define SYSINFO_TYPE_INODE  2
-#define SYSINFO_TYPE_DEVICE 3
+#define SYSINFO_VERSION 1
 
-// Process states for sysinfo ABI
-#define SYSINFO_PROC_UNUSED   0
-#define SYSINFO_PROC_USED     1
-#define SYSINFO_PROC_SLEEPING 2
-#define SYSINFO_PROC_RUNNABLE 3
-#define SYSINFO_PROC_RUNNING  4
-#define SYSINFO_PROC_ZOMBIE   5
+// Dung lượng mảng = đúng kích thước bảng gốc của xv6 (kernel/param.h),
+// nên không bao giờ phải cắt bớt danh sách. kernel/sysinfo.c kiểm tra
+// bằng _Static_assert rằng các số này khớp NFILE/NPROC/NOFILE.
+#define SI_NFILE   100   // = NFILE  : số open-file object tối đa toàn hệ thống
+#define SI_NPROC    64   // = NPROC  : số slot tiến trình
+#define SI_NOFILE   16   // = NOFILE : số FD tối đa của một tiến trình
 
-// Represents an open file descriptor in a process
-struct sysinfo_fd {
-  int fd;                         // Local file descriptor number (0 .. NOFILE-1)
-  int file_id;                    // Internal file table slot ID (0 .. NFILE-1)
-};
+// Loại open-file object (mã ABI riêng, KHÔNG phải enum nội bộ của file.h
+// và KHÔNG phải loại inode T_FILE/T_DIR/T_DEVICE).
+#define SI_FD_NONE    0  // slot đã cấp nhưng chưa khởi tạo xong (open đang chạy)
+#define SI_FD_PIPE    1
+#define SI_FD_INODE   2  // file thường hoặc thư mục trên đĩa
+#define SI_FD_DEVICE  3  // thiết bị, ví dụ console (major = 1)
 
-// Represents an active open-file object in ftable
+// Trạng thái tiến trình (mã ABI riêng, ánh xạ từ enum procstate).
+#define SI_UNUSED    0   // không bao giờ xuất hiện trong kết quả
+#define SI_USED      1
+#define SI_SLEEPING  2
+#define SI_RUNNABLE  3
+#define SI_RUNNING   4
+#define SI_ZOMBIE    5
+
+// Một open-file object đang dùng (ftable.file[k] có ref > 0).
 struct sysinfo_file {
-  int file_id;                    // Slot index in ftable.file[] (0 .. NFILE-1)
-  int type;                       // SYSINFO_TYPE_PIPE, SYSINFO_TYPE_INODE, SYSINFO_TYPE_DEVICE
-  char readable;                  // 1 if opened with read permission, 0 otherwise
-  char writable;                  // 1 if opened with write permission, 0 otherwise
-  int ref;                        // Global reference count in ftable
-  int nusers;                     // Number of distinct processes referring to this file
-  int user_pids[NPROC];           // Deduplicated list of process IDs holding this file
+  int file_id;   // = chỉ số slot k trong ftable; chỉ có nghĩa trong snapshot này
+  int type;      // SI_FD_*
+  int readable;  // 0/1 — quyền hiệu lực lưu trong struct file
+  int writable;  // 0/1
+  int ref;       // f->ref thực tế (không phải inode.ref, không phải số PID)
+  int major;     // chỉ với SI_FD_DEVICE, còn lại 0            (trường mở rộng)
+  uint inum;     // inode number với SI_FD_INODE/DEVICE, còn lại 0 (trường mở rộng)
+  int nusers;    // số tiến trình PHÂN BIỆT có ít nhất một FD trỏ tới object
+  int user_pids[SI_NPROC]; // nusers PID đầu tiên có nghĩa, không trùng, phần còn lại = 0
 };
 
-// Represents an active process
-struct sysinfo_proc {
-  int pid;                        // Process ID
-  int state;                      // SYSINFO_PROC_*
-  int ppid;                       // Parent Process ID (0 for init / no parent)
-  uint64 sched_count;             // Dispatch counter (incremented on each scheduler selection)
-  int nfd;                        // Number of open file descriptors in fds[]
-  struct sysinfo_fd fds[NOFILE];  // Open descriptors and their corresponding file_id
-};
-
-// Top-level snapshot returned to user space via sys_sysinfo
 struct sysinfo {
-  int version;                    // ABI version = 1
-  int nfile;                      // Number of valid active entries in files[]
-  int nproc;                      // Number of valid active entries in procs[]
-  struct sysinfo_file files[NFILE];
-  struct sysinfo_proc procs[NPROC];
+  int version;   // = SYSINFO_VERSION
+  int size;      // = sizeof(struct sysinfo) phía kernel, để user kiểm tra ABI
+  int nfile;     // số open-file object đang dùng = số phần tử có nghĩa trong files[]
+  int nproc;     // số tiến trình state != UNUSED = số phần tử có nghĩa trong procs[]
+  int retries;   // số lần kernel phải chụp lại vì bảng tiến trình đổi giữa chừng
+  int reserved;  // luôn 0
+  struct sysinfo_file files[SI_NFILE];
+  struct sysinfo_proc procs[SI_NPROC];
 };
 
-#endif // _SYSINFO_H_
+#endif

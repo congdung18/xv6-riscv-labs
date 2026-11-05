@@ -53,7 +53,7 @@ def main():
             shutil.copyfile(ROOT / name, build / name)
         shutil.copyfile(ROOT / "tests/process_user.c", build / "user/proctest.c")
         replacements = {
-            "kernel/syscall.h": ("#define SYS_trace  22", "#define SYS_trace  22\n#define SYS_procprobe 23"),
+            "kernel/syscall.h": ("#define SYS_trace  22", "#define SYS_trace  22\n#define SYS_procprobe 24"),
             "kernel/syscall.c": (
                 "[SYS_trace]   sys_trace,",
                 "[SYS_trace]   sys_trace,\n[SYS_procprobe] sys_procprobe,",

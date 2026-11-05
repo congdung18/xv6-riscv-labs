@@ -35,7 +35,9 @@ pipealloc(struct file **f0, struct file **f1)
   pi->nwrite = 0;
   pi->nread = 0;
   initlock(&pi->lock, "pipe");
-  acquire(&info_meta_lock);
+  // Lab1-B: khởi tạo metadata của hai đầu pipe dưới info_meta_lock để
+  // snapshot đọc type/mode nhất quán. Semantics pipe giữ nguyên.
+  sysinfo_meta_acquire();
   (*f0)->type = FD_PIPE;
   (*f0)->readable = 1;
   (*f0)->writable = 0;
@@ -45,7 +47,7 @@ pipealloc(struct file **f0, struct file **f1)
   (*f1)->writable = 1;
   (*f1)->pipe = pi;
   info_epoch++;
-  release(&info_meta_lock);
+  sysinfo_meta_release();
   return 0;
 
  bad:
