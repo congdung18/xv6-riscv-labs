@@ -36,18 +36,23 @@ argfd(int n, int *pfd, struct file **pf)
 
 // Allocate a file descriptor for the given file.
 // Takes over file reference from caller on success.
+// Protected by info_meta_lock to coordinate with sysinfo snapshot readers.
 static int
 fdalloc(struct file *f)
 {
   int fd;
   struct proc *p = myproc();
 
+  acquire(&info_meta_lock);
   for(fd = 0; fd < NOFILE; fd++){
     if(p->ofile[fd] == 0){
       p->ofile[fd] = f;
+      info_epoch++;
+      release(&info_meta_lock);
       return fd;
     }
   }
+  release(&info_meta_lock);
   return -1;
 }
 
@@ -59,9 +64,11 @@ sys_dup(void)
 
   if(argfd(0, 0, &f) < 0)
     return -1;
-  if((fd=fdalloc(f)) < 0)
-    return -1;
   filedup(f);
+  if((fd = fdalloc(f)) < 0){
+    fileclose(f);
+    return -1;
+  }
   return fd;
 }
 
@@ -102,7 +109,10 @@ sys_close(void)
 
   if(argfd(0, &fd, &f) < 0)
     return -1;
+  acquire(&info_meta_lock);
   myproc()->ofile[fd] = 0;
+  info_epoch++;
+  release(&info_meta_lock);
   fileclose(f);
   return 0;
 }
@@ -341,14 +351,14 @@ sys_open(void)
     return -1;
   }
 
-  if((f = filealloc()) == 0 || (fd = fdalloc(f)) < 0){
-    if(f)
-      fileclose(f);
+  if((f = filealloc()) == 0){
     iunlockput(ip);
     end_op();
     return -1;
   }
 
+  // Pre-initialize metadata before publishing f into proc's ofile[]
+  acquire(&info_meta_lock);
   if(ip->type == T_DEVICE){
     f->type = FD_DEVICE;
     f->major = ip->major;
@@ -359,6 +369,15 @@ sys_open(void)
   f->ip = ip;
   f->readable = !(omode & O_WRONLY);
   f->writable = (omode & O_WRONLY) || (omode & O_RDWR);
+  info_epoch++;
+  release(&info_meta_lock);
+
+  if((fd = fdalloc(f)) < 0){
+    fileclose(f);
+    iunlockput(ip);
+    end_op();
+    return -1;
+  }
 
   if((omode & O_TRUNC) && ip->type == T_FILE){
     itrunc(ip);
@@ -487,16 +506,23 @@ sys_pipe(void)
     return -1;
   fd0 = -1;
   if((fd0 = fdalloc(rf)) < 0 || (fd1 = fdalloc(wf)) < 0){
-    if(fd0 >= 0)
+    if(fd0 >= 0){
+      acquire(&info_meta_lock);
       p->ofile[fd0] = 0;
+      info_epoch++;
+      release(&info_meta_lock);
+    }
     fileclose(rf);
     fileclose(wf);
     return -1;
   }
   if(copyout(p->pagetable, fdarray, (char*)&fd0, sizeof(fd0)) < 0 ||
      copyout(p->pagetable, fdarray+sizeof(fd0), (char *)&fd1, sizeof(fd1)) < 0){
+    acquire(&info_meta_lock);
     p->ofile[fd0] = 0;
     p->ofile[fd1] = 0;
+    info_epoch++;
+    release(&info_meta_lock);
     fileclose(rf);
     fileclose(wf);
     return -1;
