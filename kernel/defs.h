@@ -8,6 +8,7 @@ struct spinlock;
 struct sleeplock;
 struct stat;
 struct superblock;
+struct sysinfo;
 
 // bio.c
 void            binit(void);
@@ -33,6 +34,11 @@ void            fileinit(void);
 int             fileread(struct file*, uint64, int n);
 int             filestat(struct file*, uint64 addr);
 int             filewrite(struct file*, uint64, int n);
+int             filedecref(struct file*, struct file*);      // Lab1-B
+void            filerelease(struct file*);                   // Lab1-B
+void            fdrelease(struct proc*, int);                // Lab1-B
+int             file_index(struct file*);                    // Lab1-B
+int             collect_file_info(struct sysinfo*);          // Lab1-B
 
 // fs.c
 void            fsinit(int);
@@ -106,6 +112,18 @@ void            yield(void);
 int             either_copyout(int user_dst, uint64 dst, void *src, uint64 len);
 int             either_copyin(void *dst, int user_src, uint64 src, uint64 len);
 void            procdump(void);
+int             collect_proc_info(struct sysinfo*, int*);    // Lab1-A
+int             collect_proc_fds(struct sysinfo*, int*);     // Lab1-A
+
+// sysinfo.c (Lab1-C)
+void            sysinfoinit(void);
+void            sysinfo_meta_acquire(void);
+void            sysinfo_meta_release(void);
+int             sysinfo_meta_holding(void);
+void            sysinfo_epoch_bump(void);
+struct sysinfo* sysinfo_buf_get(void);
+void            sysinfo_buf_put(void);
+int             collect_sysinfo(struct sysinfo*);
 
 // swtch.S
 void            swtch(struct context*, struct context*);
