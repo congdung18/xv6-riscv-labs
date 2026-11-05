@@ -91,6 +91,8 @@ struct proc {
   int killed;                  // If non-zero, have been killed
   int xstate;                  // Exit status to be returned to parent's wait
   int pid;                     // Process ID
+  uint64 sched_count;          // Lab1-A: số lần scheduler() chọn chạy proc này;
+                               // 0 khi allocproc/freeproc, không copy khi fork, giữ qua exec.
 
   // wait_lock must be held when using this:
   struct proc *parent;         // Parent process
@@ -101,7 +103,8 @@ struct proc {
   pagetable_t pagetable;       // User page table
   struct trapframe *trapframe; // data page for trampoline.S
   struct context context;      // swtch() here to run process
-  struct file *ofile[NOFILE];  // Open files
+  struct file *ofile[NOFILE];  // Open files. Chỉ chính proc (hoặc fork cho con)
+                               // ghi, và mọi lần ghi phải giữ info_meta_lock (Lab 1).
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
   int trace_mask;               // Các syscall cần in; trạng thái riêng của tiến trình.
