@@ -12,6 +12,7 @@
 #include "file.h"
 #include "stat.h"
 #include "proc.h"
+#include "sysinfo.h"
 
 struct devsw devsw[NDEV];
 struct {
@@ -35,6 +36,16 @@ filealloc(void)
   for(f = ftable.file; f < ftable.file + NFILE; f++){
     if(f->ref == 0){
       f->ref = 1;
+      // Lab1-B: khởi tạo metadata sạch để snapshot không đọc mode/type còn
+      // sót của lần dùng trước. Caller (sys_open, pipealloc) gán giá trị
+      // thật dưới info_meta_lock.
+      f->type = FD_NONE;
+      f->readable = 0;
+      f->writable = 0;
+      f->pipe = 0;
+      f->ip = 0;
+      f->off = 0;
+      f->major = 0;
       release(&ftable.lock);
       return f;
     }
@@ -55,31 +66,123 @@ filedup(struct file *f)
   return f;
 }
 
-// Close file f.  (Decrement ref count, close when reaches 0.)
-void
-fileclose(struct file *f)
+// Lab1-B: phần "giảm ref" của fileclose, không ngủ, dùng được khi đang giữ
+// info_meta_lock (thứ tự info_meta_lock -> ftable.lock).
+// Trả 1 nếu đây là tham chiếu cuối: *ff nhận bản sao object để caller gọi
+// filerelease(ff) SAU KHI nhả mọi spinlock; slot trong ftable đã được trả.
+int
+filedecref(struct file *f, struct file *ff)
 {
-  struct file ff;
-
   acquire(&ftable.lock);
   if(f->ref < 1)
     panic("fileclose");
   if(--f->ref > 0){
     release(&ftable.lock);
-    return;
+    return 0;
   }
-  ff = *f;
+  *ff = *f;
   f->ref = 0;
   f->type = FD_NONE;
+  f->readable = 0;
+  f->writable = 0;
   release(&ftable.lock);
+  return 1;
+}
 
-  if(ff.type == FD_PIPE){
-    pipeclose(ff.pipe, ff.writable);
-  } else if(ff.type == FD_INODE || ff.type == FD_DEVICE){
+// Lab1-B: phần dọn dẹp có thể ngủ (pipeclose, iput trong transaction).
+// ff là bản sao do filedecref trả về. Không được giữ spinlock nào.
+void
+filerelease(struct file *ff)
+{
+  if(ff->type == FD_PIPE){
+    pipeclose(ff->pipe, ff->writable);
+  } else if(ff->type == FD_INODE || ff->type == FD_DEVICE){
     begin_op();
-    iput(ff.ip);
+    iput(ff->ip);
     end_op();
   }
+}
+
+// Close file f.  (Decrement ref count, close when reaches 0.)
+// Chỉ dùng cho object CHƯA gắn vào FD nào (đường lỗi của open/pipe);
+// gỡ một FD đang công bố phải dùng fdrelease().
+void
+fileclose(struct file *f)
+{
+  struct file ff;
+
+  if(filedecref(f, &ff))
+    filerelease(&ff);
+}
+
+// Lab1-B: gỡ p->ofile[fd] và giảm ref của object trong CÙNG một vùng
+// info_meta_lock, nên mọi snapshot hoặc thấy cả FD lẫn ref cũ, hoặc không
+// thấy FD và ref đã giảm. Dọn pipe/inode sau khi nhả khóa.
+// p là tiến trình hiện tại (close/pipe) hoặc tiến trình đang exit.
+void
+fdrelease(struct proc *p, int fd)
+{
+  struct file *f, ff;
+  int last = 0;
+
+  sysinfo_meta_acquire();
+  f = p->ofile[fd];
+  p->ofile[fd] = 0;
+  if(f)
+    last = filedecref(f, &ff);
+  sysinfo_meta_release();
+
+  if(last)
+    filerelease(&ff);
+}
+
+// Lab1-B: chỉ số slot của f trong ftable (dùng làm file_id), -1 nếu f
+// không thuộc ftable. Không đọc nội dung *f.
+int
+file_index(struct file *f)
+{
+  if(f < ftable.file || f >= ftable.file + NFILE)
+    return -1;
+  return f - ftable.file;
+}
+
+// Lab1-B: chép mọi open-file object có ref > 0 vào out->files[], đặt
+// out->nfile. Caller giữ info_meta_lock; hàm tự lấy ftable.lock nên ref,
+// type và mode được đọc nhất quán. Không gọi ilock (có thể ngủ): inum đọc
+// được an toàn vì f giữ một tham chiếu tới inode và inum không đổi khi
+// inode còn được tham chiếu. Không trả con trỏ kernel ra ngoài.
+int
+collect_file_info(struct sysinfo *out)
+{
+  struct file *f;
+  int n = 0;
+
+  if(!sysinfo_meta_holding())
+    panic("collect_file_info");
+
+  acquire(&ftable.lock);
+  for(f = ftable.file; f < ftable.file + NFILE; f++){
+    if(f->ref <= 0)
+      continue;
+    struct sysinfo_file *sf = &out->files[n++];
+    sf->file_id = f - ftable.file;
+    switch(f->type){
+    case FD_PIPE:   sf->type = SI_FD_PIPE;   break;
+    case FD_INODE:  sf->type = SI_FD_INODE;  break;
+    case FD_DEVICE: sf->type = SI_FD_DEVICE; break;
+    default:        sf->type = SI_FD_NONE;   break;
+    }
+    sf->readable = f->readable ? 1 : 0;
+    sf->writable = f->writable ? 1 : 0;
+    sf->ref = f->ref;
+    if(f->type == FD_DEVICE)
+      sf->major = f->major;
+    if((f->type == FD_INODE || f->type == FD_DEVICE) && f->ip)
+      sf->inum = f->ip->inum;
+  }
+  out->nfile = n;
+  release(&ftable.lock);
+  return n;
 }
 
 // Get metadata about file f.
