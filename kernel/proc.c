@@ -15,6 +15,9 @@ struct proc *initproc;
 int nextpid = 1;
 struct spinlock pid_lock;
 
+struct spinlock info_meta_lock;
+uint64 info_epoch;
+
 extern void forkret(void);
 static void freeproc(struct proc *p);
 
@@ -51,6 +54,7 @@ procinit(void)
   
   initlock(&pid_lock, "nextpid");
   initlock(&wait_lock, "wait_lock");
+  initlock(&info_meta_lock, "info_meta");
   for(p = proc; p < &proc[NPROC]; p++) {
       initlock(&p->lock, "proc");
       p->state = UNUSED;
@@ -122,8 +126,12 @@ allocproc(void)
   return 0;
 
 found:
+  acquire(&info_meta_lock);
   p->pid = allocpid();
   p->state = USED;
+  p->sched_count = 0;
+  info_epoch++;
+  release(&info_meta_lock);
   p->trace_mask = 0; // Không để mask của tiến trình cũ rò sang slot proc tái sử dụng.
 
   // Allocate a trapframe page.
@@ -163,6 +171,7 @@ freeproc(struct proc *p)
     proc_freepagetable(p->pagetable, p->sz);
   p->pagetable = 0;
   p->sz = 0;
+  acquire(&info_meta_lock);
   p->pid = 0;
   p->parent = 0;
   p->name[0] = 0;
@@ -170,7 +179,45 @@ freeproc(struct proc *p)
   p->killed = 0;
   p->xstate = 0;
   p->trace_mask = 0;
+  p->sched_count = 0;
   p->state = UNUSED;
+  info_epoch++;
+  release(&info_meta_lock);
+}
+
+int
+collect_proc_info(struct sysinfo_proc *out, int *slots, int capacity)
+{
+  int count = 0;
+  struct proc *entry;
+
+  if(out == 0 || slots == 0 || capacity < 0 || capacity > NPROC)
+    return -1;
+
+  memset(out, 0, capacity * sizeof(*out));
+  for(int index = 0; index < capacity; index++)
+    slots[index] = -1;
+
+  acquire(&wait_lock);
+  for(entry = proc; entry < &proc[NPROC]; entry++){
+    acquire(&entry->lock);
+    if(entry->state != UNUSED){
+      if(count == capacity){
+        release(&entry->lock);
+        release(&wait_lock);
+        return -1;
+      }
+      out[count].pid = entry->pid;
+      out[count].state = entry->state;
+      out[count].ppid = entry->parent ? entry->parent->pid : 0;
+      out[count].sched_count = entry->sched_count;
+      slots[count] = entry - proc;
+      count++;
+    }
+    release(&entry->lock);
+  }
+  release(&wait_lock);
+  return count;
 }
 
 // Create a user page table for a given process, with no user memory,
@@ -306,9 +353,15 @@ fork(void)
   np->trace_mask = p->trace_mask; // fork kế thừa cấu hình trace của cha.
 
   // increment reference counts on open file descriptors.
-  for(i = 0; i < NOFILE; i++)
-    if(p->ofile[i])
-      np->ofile[i] = filedup(p->ofile[i]);
+  for(i = 0; i < NOFILE; i++){
+    if(p->ofile[i]){
+      struct file *file = filedup(p->ofile[i]);
+      acquire(&info_meta_lock);
+      np->ofile[i] = file;
+      info_epoch++;
+      release(&info_meta_lock);
+    }
+  }
   np->cwd = idup(p->cwd);
 
   safestrcpy(np->name, p->name, sizeof(p->name));
@@ -318,7 +371,10 @@ fork(void)
   release(&np->lock);
 
   acquire(&wait_lock);
+  acquire(&info_meta_lock);
   np->parent = p;
+  info_epoch++;
+  release(&info_meta_lock);
   release(&wait_lock);
 
   acquire(&np->lock);
@@ -337,7 +393,10 @@ reparent(struct proc *p)
 
   for(pp = proc; pp < &proc[NPROC]; pp++){
     if(pp->parent == p){
+      acquire(&info_meta_lock);
       pp->parent = initproc;
+      info_epoch++;
+      release(&info_meta_lock);
       wakeup(initproc);
     }
   }
@@ -358,8 +417,11 @@ exit(int status)
   for(int fd = 0; fd < NOFILE; fd++){
     if(p->ofile[fd]){
       struct file *f = p->ofile[fd];
-      fileclose(f);
+      acquire(&info_meta_lock);
       p->ofile[fd] = 0;
+      info_epoch++;
+      release(&info_meta_lock);
+      fileclose(f);
     }
   }
 
@@ -466,6 +528,7 @@ scheduler(void)
         // before jumping back to us.
         p->state = RUNNING;
         c->proc = p;
+        p->sched_count++;
         swtch(&c->context, &p->context);
 
         // Process is done running for now.

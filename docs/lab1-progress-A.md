@@ -3,12 +3,13 @@
 - Nhánh: `feat/lab1/duc`.
 - Thư mục làm việc: gốc repository `xv6-labs-2024/`, không có worktree phụ.
 - Baseline nhánh: `origin/origin`, commit `d6c3845dc62fe7c55521441de467d60b8ea21ea0`.
-- Thay đổi hiện tại chưa commit; các chỉnh sửa tracked Lab 0 dở dang đã được bỏ.
+- Bàn giao mã kernel, header và bộ kiểm thử cùng tài liệu trên nhánh này;
+  xem `git log` để xác định commit. Tài liệu và gói nộp Lab 0 đã được dọn bỏ.
 
 **Kết luận rà soát:** khối tiến trình/counter độc lập đã triển khai và kiểm thử
 đạt; chưa nghiệm thu trọn phần A vì còn phối hợp B/C để ghép FD, chốt ABI/giao
-thức khóa và review tích hợp. Chưa có commit/patch riêng để bàn giao; header
-`procinfo.h`, docs và tests còn untracked, nên chỉ dùng `git diff` sẽ thiếu chúng.
+thức khóa và review tích hợp. Phần mã bàn giao gồm `proc.c`, `proc.h`, `defs.h`,
+`procinfo.h` và toàn bộ `tests/`; cần lấy đủ các file này để build và kiểm thử.
 
 ## Phần đã triển khai
 

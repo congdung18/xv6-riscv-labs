@@ -8,6 +8,7 @@ struct spinlock;
 struct sleeplock;
 struct stat;
 struct superblock;
+struct sysinfo_proc;
 
 // bio.c
 void            binit(void);
@@ -82,6 +83,9 @@ void            panic(char*) __attribute__((noreturn));
 void            printfinit(void);
 
 // proc.c
+extern struct spinlock info_meta_lock;
+extern uint64   info_epoch;
+int             collect_proc_info(struct sysinfo_proc*, int*, int);
 int             cpuid(void);
 void            exit(int);
 int             fork(void);
