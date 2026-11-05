@@ -4,6 +4,7 @@
 #include "riscv.h"
 #include "spinlock.h"
 #include "proc.h"
+#include "sysinfo.h"
 #include "defs.h"
 
 struct cpu cpus[NCPU];
@@ -125,6 +126,8 @@ found:
   p->pid = allocpid();
   p->state = USED;
   p->trace_mask = 0; // Không để mask của tiến trình cũ rò sang slot proc tái sử dụng.
+  p->sched_count = 0; // Lab1-A: vòng đời mới bắt đầu từ 0.
+  sysinfo_epoch_bump(); // Lab1-A: slot UNUSED -> USED (p->lock -> info_meta_lock).
 
   // Allocate a trapframe page.
   if((p->trapframe = (struct trapframe *)kalloc()) == 0){
@@ -170,7 +173,9 @@ freeproc(struct proc *p)
   p->killed = 0;
   p->xstate = 0;
   p->trace_mask = 0;
+  p->sched_count = 0; // Lab1-A: slot tái sử dụng không mang số cũ.
   p->state = UNUSED;
+  sysinfo_epoch_bump(); // Lab1-A: slot -> UNUSED; caller giữ p->lock (và có thể wait_lock).
 }
 
 // Create a user page table for a given process, with no user memory,
@@ -306,9 +311,15 @@ fork(void)
   np->trace_mask = p->trace_mask; // fork kế thừa cấu hình trace của cha.
 
   // increment reference counts on open file descriptors.
+  // Lab1-A/B: gắn toàn bộ FD kế thừa của con và tăng ref trong một vùng
+  // info_meta_lock để snapshot không thấy FD trỏ file chưa tăng ref.
+  // Thứ tự info_meta_lock -> ftable.lock (bên trong filedup).
+  // np->sched_count giữ 0 từ allocproc: con không thừa hưởng tổng của cha.
+  sysinfo_meta_acquire();
   for(i = 0; i < NOFILE; i++)
     if(p->ofile[i])
       np->ofile[i] = filedup(p->ofile[i]);
+  sysinfo_meta_release();
   np->cwd = idup(p->cwd);
 
   safestrcpy(np->name, p->name, sizeof(p->name));
@@ -319,6 +330,7 @@ fork(void)
 
   acquire(&wait_lock);
   np->parent = p;
+  sysinfo_epoch_bump(); // Lab1-A: đổi cha (wait_lock -> info_meta_lock).
   release(&wait_lock);
 
   acquire(&np->lock);
@@ -338,6 +350,7 @@ reparent(struct proc *p)
   for(pp = proc; pp < &proc[NPROC]; pp++){
     if(pp->parent == p){
       pp->parent = initproc;
+      sysinfo_epoch_bump(); // Lab1-A: đổi cha; caller giữ wait_lock.
       wakeup(initproc);
     }
   }
@@ -355,12 +368,13 @@ exit(int status)
     panic("init exiting");
 
   // Close all open files.
+  // Lab1-A/B: fdrelease() gỡ slot và giảm ref trong cùng vùng
+  // info_meta_lock, rồi mới dọn pipe/inode (có thể ngủ) sau khi nhả khóa.
+  // Bản gốc đóng file trước rồi mới xóa slot, nên snapshot có thể thấy
+  // ofile trỏ vào object đã về ref 0.
   for(int fd = 0; fd < NOFILE; fd++){
-    if(p->ofile[fd]){
-      struct file *f = p->ofile[fd];
-      fileclose(f);
-      p->ofile[fd] = 0;
-    }
+    if(p->ofile[fd])
+      fdrelease(p, fd);
   }
 
   begin_op();
@@ -465,6 +479,9 @@ scheduler(void)
         // to release its lock and then reacquire it
         // before jumping back to us.
         p->state = RUNNING;
+        // Lab1-A: mỗi lần scheduler chọn proc RUNNABLE để chạy = một lần
+        // điều phối. Tăng dưới p->lock, ngay trước swtch vào proc.
+        p->sched_count++;
         c->proc = p;
         swtch(&c->context, &p->context);
 
@@ -695,4 +712,98 @@ procdump(void)
     printf("%d %s %s", p->pid, state, p->name);
     printf("\n");
   }
+}
+
+// ---------------------------------------------------------------------------
+// Lab1-A: thu thập thông tin tiến trình cho sysinfo().
+// ---------------------------------------------------------------------------
+
+// enum procstate nội bộ -> mã ABI SI_* trong sysinfo.h.
+static int
+sysinfo_state(enum procstate s)
+{
+  switch(s){
+  case USED:     return SI_USED;
+  case SLEEPING: return SI_SLEEPING;
+  case RUNNABLE: return SI_RUNNABLE;
+  case RUNNING:  return SI_RUNNING;
+  case ZOMBIE:   return SI_ZOMBIE;
+  default:       return SI_UNUSED;
+  }
+}
+
+// Pha 1 của snapshot. Chép pid/state/ppid/sched_count/name của mọi proc có
+// state != UNUSED vào out->procs[0..n-1] và ghi chỉ số slot vào slots[]
+// (chỉ dùng trong kernel, không đưa ra user). Trả n.
+//
+// Khóa: wait_lock (bảo vệ p->parent) rồi lần lượt từng p->lock, đúng thứ tự
+// của xv6. Mỗi dòng được chụp nhất quán tại thời điểm giữ p->lock của dòng đó;
+// các dòng khác nhau KHÔNG phải cùng một thời điểm (xem giới hạn trong báo cáo).
+// Caller KHÔNG được giữ info_meta_lock.
+int
+collect_proc_info(struct sysinfo *out, int *slots)
+{
+  struct proc *p;
+  int n = 0;
+
+  acquire(&wait_lock);
+  for(p = proc; p < &proc[NPROC]; p++){
+    acquire(&p->lock);
+    if(p->state != UNUSED){
+      struct sysinfo_proc *sp = &out->procs[n];
+      sp->pid = p->pid;
+      sp->state = sysinfo_state(p->state);
+      // Dưới wait_lock, cha không thể bị freeproc (con đã được reparent về
+      // init trước khi cha thành ZOMBIE), nên đọc parent->pid là an toàn.
+      // init không có cha -> 0, không dereference NULL.
+      sp->ppid = p->parent ? p->parent->pid : 0;
+      sp->sched_count = p->sched_count;
+      safestrcpy(sp->name, p->name, sizeof(sp->name));
+      slots[n] = p - proc;
+      n++;
+    }
+    release(&p->lock);
+  }
+  release(&wait_lock);
+
+  out->nproc = n;
+  return n;
+}
+
+// Pha 2: liên kết FD -> file_id của từng proc đã chụp ở pha 1.
+// Phải gọi khi đang giữ info_meta_lock và epoch chưa đổi từ đầu pha 1:
+//  - mọi writer của ofile[] đều giữ info_meta_lock, nên đọc ofile của proc
+//    khác ở đây là an toàn dù không giữ p->lock;
+//  - epoch không đổi nghĩa là slots[i] vẫn là đúng tiến trình đó.
+// Trả 0, hoặc -1 nếu gặp bất nhất (lỗi lập trình).
+int
+collect_proc_fds(struct sysinfo *out, int *slots)
+{
+  int i, fd, id;
+
+  if(!sysinfo_meta_holding())
+    panic("collect_proc_fds");
+
+  for(i = 0; i < out->nproc; i++){
+    struct proc *p = &proc[slots[i]];
+    struct sysinfo_proc *sp = &out->procs[i];
+
+    if(p->pid != sp->pid){
+      printf("sysinfo: slot %d doi chu %d -> %d\n", slots[i], sp->pid, p->pid);
+      return -1;
+    }
+    for(fd = 0; fd < NOFILE; fd++){
+      struct file *f = p->ofile[fd];
+      if(f == 0)
+        continue;
+      if((id = file_index(f)) < 0){
+        printf("sysinfo: pid %d fd %d tro ngoai ftable\n", sp->pid, fd);
+        return -1;
+      }
+      sp->fds[sp->nfd].fd = fd;
+      sp->fds[sp->nfd].file_id = id;
+      sp->nfd++;
+    }
+  }
+  return 0;
 }
