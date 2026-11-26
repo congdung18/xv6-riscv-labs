@@ -189,9 +189,10 @@ collect_sysinfo(struct sysinfo *out)
     r = collect_proc_fds(out, info_slot);   // Lab1-A, đọc ofile -> file_id
     sysinfo_meta_release();
 
-    if(r < 0)
+    if(r < 0 || link_file_users(out) < 0)
       return -1;
-    return link_file_users(out);
+    out->freemem = kfreemem();
+    return 0;
   }
   return -1;
 }

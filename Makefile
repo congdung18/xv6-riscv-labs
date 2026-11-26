@@ -180,6 +180,8 @@ mkfs/mkfs: mkfs/mkfs.c $K/fs.h $K/param.h
 
 UPROGS=\
   $U/_sysinfotest\
+  $U/_pgtbltest\
+  $U/_vmprint\
 	$U/_cat\
 	$U/_echo\
 	$U/_forktest\

@@ -69,6 +69,8 @@ validate_snapshot(void)
   check(sample.nproc > 0 && sample.nproc <= NPROC, "process count");
   check(sample.nfile > 0 && sample.nfile <= NFILE, "file count");
   check(sample.reserved == 0, "reserved field");
+  check(sample.freemem % 4096 == 0 && sample.freemem < 128UL * 1024 * 1024,
+        "free physical bytes");
   for(int index = 0; index < sample.nproc; index++){
     struct sysinfo_proc *entry = &sample.procs[index];
     check(entry->pid > 0 && entry->state > SI_UNUSED && entry->state <= SI_ZOMBIE,
@@ -157,6 +159,7 @@ await_state(int pid, int state)
 static void
 display(void)
 {
+  printf("FREE MEMORY %ld bytes\n", sample.freemem);
   printf("FILES id type R W ref users\n");
   for(int index = 0; index < sample.nfile; index++){
     struct sysinfo_file *entry = &sample.files[index];

@@ -25,6 +25,8 @@ int uptime(void);
 int trace(int);
 struct sysinfo;
 int sysinfo(struct sysinfo*);
+int pgaccess(void*, int, void*);
+int execprint(const char*, char**);
 
 // ulib.c
 int stat(const char*, struct stat*);

@@ -14,7 +14,7 @@
 // kernel/types.h, không dùng con trỏ kernel, spinlock hay struct proc/file.
 // Include kernel/types.h TRƯỚC file này.
 
-#define SYSINFO_VERSION 1
+#define SYSINFO_VERSION 2
 
 // Dung lượng mảng = đúng kích thước bảng gốc của xv6 (kernel/param.h),
 // nên không bao giờ phải cắt bớt danh sách. kernel/sysinfo.c kiểm tra
@@ -58,6 +58,7 @@ struct sysinfo {
   int nproc;     // số tiến trình state != UNUSED = số phần tử có nghĩa trong procs[]
   int retries;   // số lần kernel phải chụp lại vì bảng tiến trình đổi giữa chừng
   int reserved;  // luôn 0
+  uint64 freemem; // số byte trang vật lý còn trong freelist, lấy dưới kmem.lock
   struct sysinfo_file files[SI_NFILE];
   struct sysinfo_proc procs[SI_NPROC];
 };

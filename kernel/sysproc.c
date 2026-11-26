@@ -121,3 +121,37 @@ sys_sysinfo(void)
   sysinfo_buf_put();
   return result;
 }
+
+uint64
+sys_pgaccess(void)
+{
+  uint64 base, address;
+  int count;
+  uint mask = 0;
+  pte_t *entries[32];
+  struct proc *p = myproc();
+
+  argaddr(0, &base);
+  argint(1, &count);
+  argaddr(2, &address);
+  base = PGROUNDDOWN(base);
+  if(count < 1 || count > 32 || base > MAXVA - (uint64)count * PGSIZE)
+    return -1;
+
+  // Validate the entire range before clearing any access bits.
+  for(int i = 0; i < count; i++){
+    pte_t *pte = walk(p->pagetable, base + (uint64)i * PGSIZE, 0);
+    if(pte == 0 || (*pte & (PTE_V | PTE_U)) != (PTE_V | PTE_U) ||
+       (*pte & (PTE_R | PTE_W | PTE_X)) == 0)
+      return -1;
+    entries[i] = pte;
+    if(*pte & PTE_A)
+      mask |= 1U << i;
+  }
+  if(copyout(p->pagetable, address, (char *)&mask, sizeof(mask)) < 0)
+    return -1;
+  for(int i = 0; i < count; i++)
+    *entries[i] &= ~PTE_A;
+  sfence_vma();
+  return 0;
+}

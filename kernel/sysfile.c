@@ -459,8 +459,8 @@ sys_chdir(void)
   return 0;
 }
 
-uint64
-sys_exec(void)
+static uint64
+exec_args(int print_pagetable)
 {
   char path[MAXPATH], *argv[MAXARG];
   int i;
@@ -489,7 +489,7 @@ sys_exec(void)
       goto bad;
   }
 
-  int ret = exec(path, argv);
+  int ret = exec(path, argv, print_pagetable);
 
   for(i = 0; i < NELEM(argv) && argv[i] != 0; i++)
     kfree(argv[i]);
@@ -500,6 +500,18 @@ sys_exec(void)
   for(i = 0; i < NELEM(argv) && argv[i] != 0; i++)
     kfree(argv[i]);
   return -1;
+}
+
+uint64
+sys_exec(void)
+{
+  return exec_args(0);
+}
+
+uint64
+sys_execprint(void)
+{
+  return exec_args(1);
 }
 
 uint64
