@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><title>Báo cáo Đồ án 2 - Quản lý bộ nhớ</title>
+<style>
+@page { size: A4; margin: 17mm 18mm; }
+body { font-family: "Noto Sans", sans-serif; font-size: 10pt; line-height: 1.35; color: #172033; }
+h1 { font-size: 21pt; color: #153b65; margin: 8pt 0; }
+h2 { font-size: 15pt; color: #153b65; margin: 0 0 10pt; }
+h3 { font-size: 11.5pt; margin: 13pt 0 5pt; }
+p { margin: 5pt 0 8pt; }
+table { width: 100%; border-collapse: collapse; margin: 9pt 0; font-size: 9pt; }
+th { background: #e7eef6; text-align: left; }
+th, td { border: 1px solid #bcc9d6; padding: 5pt; vertical-align: top; }
+code { font-family: "Liberation Mono", monospace; font-size: 8.5pt; }
+.page { page-break-before: always; }
+.small { font-size: 8.5pt; color: #48566a; }
+</style></head><body>
+<p class="small">HỌC PHẦN HỆ ĐIỀU HÀNH</p>
+<h1>BÁO CÁO ĐỒ ÁN 2<br>QUẢN LÝ BỘ NHỚ</h1>
+<p>Phạm Võ Đức - 24120041<br>Nguyễn Công Dũng - 24120043<br>Phan Thế Minh Trí - 24120506</p>
+<p class="small">Nền tảng xv6-labs-2024, kế thừa mã Lab 1 tại db49314.</p>
+<h3>1. Mục tiêu và kết quả triển khai</h3>
+<p>Đồ án mở rộng khả năng quan sát bộ nhớ của xv6 qua ba chức năng theo đề Lab2_Memory.pdf. Nhóm bổ sung số byte RAM vật lý còn trống vào sysinfo, in cây bảng trang khi người dùng yêu cầu lúc thực thi chương trình và cung cấp syscall pgaccess để đọc dấu truy cập của các trang user.</p>
+<table cellpadding="5" cellspacing="0" border="1"><tr><th>Yêu cầu</th><th>Giao diện thực hiện</th><th>Điểm theo đề</th></tr>
+<tr><td>Thống kê RAM trống</td><td>Trường freemem của struct sysinfo</td><td>2</td></tr>
+<tr><td>In bảng trang</td><td>vmprint(pagetable_t), lệnh vmprint command [args...]</td><td>4</td></tr>
+<tr><td>Phát hiện trang đã truy cập</td><td>pgaccess(base, count, mask)</td><td>4</td></tr></table>
+<h3>2. Thống kê bộ nhớ vật lý còn trống</h3>
+<p>xv6 quản lý các trang vật lý trống bằng danh sách kmem.freelist. Mỗi phần tử tương ứng một trang 4096 byte. Hàm kfreemem duyệt danh sách dưới kmem.lock và cộng kích thước trang để trả tổng số byte có thể cấp phát.</p>
+<p>Bộ thu thập sysinfo lấy số liệu này sau khi nhả khóa metadata của file và tiến trình. Kernel không giữ spinlock khi copyout. Cấu trúc dùng chung được tăng phiên bản từ 1 lên 2 và tăng 8 byte, vì vậy kernel và chương trình user được build lại cùng header.</p>
+<p>Kiểm thử theo dõi số byte trước và sau sbrk, sau fork và sau wait. Việc cấp thêm bộ nhớ có thể cần trang chứa bảng trang trung gian. Khi giảm heap, một số bảng trung gian có thể được giữ đến khi thu hồi tiến trình. Kết quả thống kê RAM phản ánh thời điểm lấy kmem.lock, còn các trường khác của sysinfo được thu thập dưới các khóa tương ứng.</p>
+<p class="small">Mã chính nằm trong kernel/kalloc.c, kernel/sysinfo.h và kernel/sysinfo.c.</p>
+<div class="page"></div>
+<h2>3. In và giải thích bảng trang</h2>
+<p>vmprint duyệt cây Sv39 gồm ba tầng. Mỗi bảng có 512 PTE. Hàm chỉ in entry có cờ V, thể hiện độ sâu bằng các cụm “ ..”, sau đó in chỉ số, giá trị PTE và địa chỉ vật lý lấy bằng PTE2PA. Các giá trị địa chỉ và PTE được in đủ 64 bit bằng %p.</p>
+<p>Entry hợp lệ có R/W/X đều bằng 0 trỏ tới bảng con. Entry có ít nhất một trong các quyền đó ánh xạ trang lá. Hàm đệ quy dừng ở trang lá hoặc tầng cuối.</p>
+<h3>Cách người dùng chủ động yêu cầu</h3>
+<p>Lệnh <code>vmprint echo lab2-demo</code> gọi syscall execprint. Syscall dùng chung phần lấy và kiểm tra đối số với exec, rồi truyền cờ in trực tiếp vào hàm exec trong kernel. Sau khi ảnh mới được commit và ảnh cũ được giải phóng, kernel in bảng trang ngay trước khi trả argc.</p>
+<p>Giao diện user exec(path, argv) tiếp tục dùng hai tham số. Cờ in chỉ thuộc lần gọi execprint đó. Các trường hợp boot, exec thường, exec lỗi và exec tiếp theo được kiểm tra riêng. Việc in lồng nhau cũng được kiểm thử.</p>
+<h3>Toàn bộ trang lá của echo trong lần demo</h3>
+<p>Các cờ dưới đây là năm bit thấp V/R/W/X/U. Địa chỉ vật lý được ghi trong log và có thể thay đổi giữa các lần chạy. Chương trình được kiểm tra theo ELF của chính bản build.</p>
+<table cellpadding="5" cellspacing="0" border="1"><tr><th>Địa chỉ ảo và chỉ số L2/L1/L0</th><th>Cờ</th><th>Nội dung logic</th></tr>
+<tr><td><code>0x0000000000000000</code><br>0/0/0</td><td>0x1b<br>V R X U</td><td>Text và phần dữ liệu chỉ đọc cùng segment mã của echo.</td></tr>
+<tr><td><code>0x0000000000001000</code><br>0/0/1</td><td>0x17<br>V R W U</td><td>Data/BSS của chương trình và thư viện được liên kết.</td></tr>
+<tr><td><code>0x0000000000002000</code><br>0/0/2</td><td>0x07<br>V R W</td><td>Guard page dưới stack, U bị xóa để phát hiện truy cập vượt stack.</td></tr>
+<tr><td><code>0x0000000000003000</code><br>0/0/3</td><td>0x17<br>V R W U</td><td>Stack user, chứa argv và các chuỗi tham số ban đầu.</td></tr>
+<tr><td><code>0x0000003fffffe000</code><br>255/511/510</td><td>0x07<br>V R W</td><td>Trapframe riêng của tiến trình, lưu trạng thái thanh ghi khi trap.</td></tr>
+<tr><td><code>0x0000003ffffff000</code><br>255/511/511</td><td>0x0b<br>V R X</td><td>Trampoline để chuyển giữa user và kernel, dùng ánh xạ đặc quyền.</td></tr></table>
+<p>Heap được bổ sung khi chương trình yêu cầu thêm bộ nhớ. Tại thời điểm echo vừa exec, kết quả có đúng sáu trang lá trên. Bố trí này được đối chiếu với kernel/exec.c, kernel/memlayout.h và các ELF LOAD segment.</p>
+<div class="page"></div>
+<h2>4. Phát hiện trang đã được truy cập</h2>
+<p>Syscall pgaccess nhận địa chỉ bắt đầu, số trang và địa chỉ buffer kết quả. Địa chỉ bắt đầu được làm tròn xuống biên trang. Kết quả có 32 bit, với bit i tương ứng trang i và trang đầu tiên ứng với bit thấp nhất. Bản triển khai hỗ trợ từ 1 đến 32 trang trong một lần gọi.</p>
+<p>Kernel lấy đối số bằng argaddr/argint, kiểm tra giới hạn địa chỉ và tìm từng PTE bằng walk với alloc bằng 0. Mỗi nguồn phải là ánh xạ user hợp lệ và có quyền R/W/X. Các trang chưa ánh xạ, guard page và trang đặc quyền bị từ chối.</p>
+<h3>Cờ A và khoảng quan sát</h3>
+<p>PTE_A nằm ở bit 6. Phần cứng đặt cờ khi trang được đọc, ghi hoặc thực thi. Kernel dùng cờ này để lập bitmask. Ví dụ, truy cập trang 1, 2 và 30 làm các bit tương ứng bằng 1.</p>
+<p>Kernel kiểm tra toàn bộ vùng trước khi thay đổi PTE. Sau khi copyout kết quả thành công, kernel xóa A của các trang được quét và gọi sfence_vma để làm mới TLB. Lần kiểm tra tiếp theo quan sát các truy cập mới sau đó.</p>
+<h3>Xử lý lỗi và tính độc lập</h3>
+<p>Syscall trả 0 khi thành công và -1 khi tham số hoặc ánh xạ không hợp lệ. Khi kiểm tra vùng hoặc copyout thất bại, cờ A được giữ nguyên để caller có thể thử lại. Copyout qua ranh giới trang có thể ghi một phần buffer trước khi phát hiện lỗi, vì vậy caller phải bỏ toàn bộ kết quả của lần gọi thất bại.</p>
+<p>Cha và con có bảng trang riêng sau fork. Kiểm thử dùng pipe để đồng bộ, xác nhận việc truy cập và xóa A ở một tiến trình không làm thay đổi kết quả của tiến trình còn lại.</p>
+<h3>Giới hạn của dữ liệu quan sát</h3>
+<p>Bit A phản ánh dấu truy cập do phần cứng ghi nhận. Truy cập mã lệnh cũng có thể đặt bit này. Nếu buffer kết quả thuộc vùng đang quét, việc user đọc hoặc ghi buffer sau syscall có thể đặt A lại. Chương trình test dùng vùng dữ liệu và buffer kết quả tách nhau để kiểm tra khoảng quan sát.</p>
+<p>Mỗi tiến trình xv6 có một luồng. Các thao tác kiểm tra và xóa PTE của tiến trình gọi được thực hiện tuần tự. Kernel không cấp thêm trang khi thực hiện pgaccess và không đặt con trỏ kernel vào buffer kết quả.</p>
+<p class="small">Mã chính nằm trong kernel/sysproc.c, kernel/riscv.h và đường syscall gồm syscall.h, syscall.c, user.h, usys.pl. Syscall pgaccess có số 24, execprint có số 25.</p>
+<div class="page"></div>
+<h2>5. Kiểm thử, kết quả và bàn giao</h2>
+<p>Bộ kiểm thử chạy trên QEMU RISC-V với 128 MiB RAM, lần lượt 1 và 3 CPU. Mỗi cấu hình dùng một bản sao disk image riêng. Trình chạy build sạch, lưu log build, SHA256 mã nguồn, log console và danh sách trang lá đã giải mã.</p>
+<table cellpadding="5" cellspacing="0" border="1"><tr><th>Nhóm kiểm tra</th><th>Nội dung</th></tr>
+<tr><td>pgtbltest</td><td>RAM thay đổi theo sbrk, mẫu pgaccess 32 trang tại 1/2/30 từ bài năm 2023 và xóa cờ A.</td></tr>
+<tr><td>M1–M3</td><td>Đọc/ghi, bit 0/31, base và output lệch, count sai, MAXVA, trang chưa ánh xạ, supervisor, guard, copyout một phần và xuyên trang.</td></tr>
+<tr><td>M4–M5</td><td>A độc lập sau fork, RAM phục hồi sau wait, cấp/giải phóng/quét đồng thời ở ba tiến trình.</td></tr>
+<tr><td>M6–M7</td><td>Execprint lỗi do tham số/ELF và rollback khi cạn RAM với 0/1/2 trang còn lại.</td></tr>
+<tr><td>vmprint</td><td>Format 64 bit, cấu trúc cây, chỉ số, PTE_V, PA, từng trang lá và quyền so với ELF. Exec thường, lỗi và lệnh in lồng nhau.</td></tr>
+<tr><td>Hồi quy</td><td>sysinfotest Lab 1, trace read/exec/pgaccess/execprint, usertests -q và usertests execout.</td></tr></table>
+<p><strong>Cả hai cấu hình 1 và 3 CPU đều PASS.</strong> Mỗi cấu hình vượt qua pgtbltest, M1–M7, sysinfotest, kiểm tra vmprint/trace, 60 ca usertests -q và bài execout. Log gốc nằm trong docs/lab2-results/. Bộ kiểm tra tự động dừng với mã lỗi khác 0 nếu phát hiện sai lệch. Bản source nộp có pgtbltest cơ bản để demo độc lập.</p>
+<h3>Hai nhánh bàn giao</h3>
+<p><code>feat/lab2/source-only</code> chứa mã triển khai và chương trình demo. <code>feat/lab2/test-review</code> kế thừa mã đó, bổ sung memorytest, trình chạy và tài liệu cho các thành viên kiểm tra.</p>
+<p>Gói nộp chứa báo cáo này, patch đầy đủ so với main/syscall và source zip sạch. Có thêm patch tăng dần từ đúng commit Lab 1 để nhóm tiếp tục phát triển. Hai patch được kiểm tra áp dụng lên đúng nền và tái tạo toàn bộ cây source.</p>
+<h3>Tài liệu tham khảo</h3>
+<p class="small">[1] Lab2_Memory.pdf, yêu cầu và thang điểm trang 2–4.<br>
+[2] xv6: a simple, Unix-like teaching operating system, rev4, chương 3, hình 3.2 và các mục quản lý bộ nhớ, exec.<br>
+[3] https://mit-pdos.github.io/xv6-riscv-book/<br>
+[4] https://pdos.csail.mit.edu/6.1810/2023/labs/pgtbl.html<br>
+[5] https://github.com/eecsmap/xv6-labs-2023/blob/pgtbl/user/pgtbltest.c<br>
+[6] RISC-V Supervisor-Level ISA, các mục A/D và SFENCE.VMA, https://docs.riscv.org/reference/isa/v20260120/priv/supervisor.html</p>
+</body></html>

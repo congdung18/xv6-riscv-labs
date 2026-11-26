@@ -182,6 +182,7 @@ UPROGS=\
   $U/_sysinfotest\
   $U/_pgtbltest\
   $U/_vmprint\
+  $U/_memorytest\
 	$U/_cat\
 	$U/_echo\
 	$U/_forktest\
