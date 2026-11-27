@@ -107,14 +107,9 @@ Heap sẽ được bổ sung khi chương trình gọi `sbrk` hoặc `malloc`. T
 | Thực thi | Exec thường trước/sau demo, lệnh vmprint thiếu tham số, exec thất bại, in lồng nhau |
 | Hồi quy | Bộ sysinfotest Lab 1, trace read/exec và 2 syscall mới, toàn bộ `usertests -q`, `usertests execout` khi cạn RAM |
 
-## Gợi ý review theo phần cho ba thành viên
+## Phân công công việc còn lại
 
-Đây là phân công review đề xuất để cả nhóm kiểm chứng, không phải xác nhận ai đã viết phần mã nào.
-
-- Phạm Võ Đức kiểm tra vòng đời tiến trình, thời điểm in sau exec và ảnh hưởng tới syscall/trace/fork.
-- Nguyễn Công Dũng kiểm tra cách đếm freelist, khóa, thu hồi bộ nhớ và hồi quy file/FD của Lab 1.
-- Phan Thế Minh Trí kiểm tra ABI sysinfo v2, pgaccess, kiểm tra địa chỉ, copyout, bitmask và TLB.
-- Cả nhóm chạy lại test, đọc từng trang lá trong log và đối chiếu ma trận yêu cầu trước khi nộp.
+[Danh sách công việc và xác nhận của từng thành viên](lab2-remaining-tasks.md) giao Công Dũng review bộ nhớ trống, chạy kiểm thử độc lập và kiểm tra bản bàn giao. Minh Trí review pgaccess/vmprint, hoàn thiện báo cáo/demo và chốt bản nộp. Mỗi việc có tiêu chí hoàn thành và ô xác nhận của người phụ trách.
 
 ## Tài liệu đã đối chiếu
 
