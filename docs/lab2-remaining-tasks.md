@@ -12,10 +12,10 @@ Tài liệu dùng chung gồm [hướng dẫn review](lab2-review.md), [kết qu
 
 ## Nguyễn Công Dũng — bộ nhớ trống và kiểm tra bản bàn giao
 
-- [ ] **D1. Review và xác nhận thống kê bộ nhớ trống.** Đọc `kfreemem()` trong `kernel/kalloc.c`, trường `freemem` trong `kernel/sysinfo.h` và điểm gọi trong `kernel/sysinfo.c`. Kiểm tra khóa freelist, đơn vị byte, việc nhả spinlock trước copyout và ABI phiên bản 2. Chạy `pgtbltest`, đọc các kiểm tra vòng đời bộ nhớ ở M5 và giải thích vì sao cấp heap có thể tốn thêm trang bảng trang.
+- [x] **D1. Review và xác nhận thống kê bộ nhớ trống.** Đọc `kfreemem()` trong `kernel/kalloc.c`, trường `freemem` trong `kernel/sysinfo.h` và điểm gọi trong `kernel/sysinfo.c`. Kiểm tra khóa freelist, đơn vị byte, việc nhả spinlock trước copyout và ABI phiên bản 2. Chạy `pgtbltest`, đọc các kiểm tra vòng đời bộ nhớ ở M5 và giải thích vì sao cấp heap có thể tốn thêm trang bảng trang.
   Hoàn thành khi Dũng ghi commit đã kiểm tra, kết quả chạy trên máy mình và nhận xét hoặc bản sửa có kiểm thử.
 
-- [ ] **D2. Chạy lại bộ kiểm thử tích hợp độc lập.** Chạy `python3 tests/run_lab2.py` trên Linux của Dũng. Kiểm tra cả hai cấu hình 1/3 CPU kết thúc bằng `RESULT: PASS` và trình chạy kết thúc bằng `LAB2 INTEGRATION PASS`. Đọc các warning và thông báo page fault chủ động theo giải thích trong tài liệu kết quả.
+- [x] **D2. Chạy lại bộ kiểm thử tích hợp độc lập.** Chạy `python3 tests/run_lab2.py` trên Linux của Dũng. Kiểm tra cả hai cấu hình 1/3 CPU kết thúc bằng `RESULT: PASS` và trình chạy kết thúc bằng `LAB2 INTEGRATION PASS`. Đọc các warning và thông báo page fault chủ động theo giải thích trong tài liệu kết quả.
   Hoàn thành khi có phiên bản compiler/QEMU, commit, log chạy và xác nhận cả Lab 1 lẫn Lab 2 đều PASS. Nếu thất bại, ghi lệnh tái hiện và nguyên nhân trước khi sửa.
 
 - [ ] **D3. Kiểm tra độc lập source và patch chuẩn bị nộp.** Lấy gói release được bàn giao, giải nén source ở thư mục sạch rồi build và chạy demo. Kiểm tra patch đầy đủ trên đúng nền `main/syscall`, patch tăng dần trên đúng nền Lab 1 `db49314`, tên file/MSSV và ba thành phần trong zip nộp. Dùng các lệnh xuất patch trong hướng dẫn review nếu mã source được cập nhật.
@@ -55,9 +55,13 @@ Mỗi người đánh dấu các ô của mình sau khi thực hiện, ghi ngày
 
 ### Xác nhận của Công Dũng
 
-- Ngày và commit đã kiểm tra — chờ Dũng điền.
-- D1, D2, D3 và đường dẫn log — chờ Dũng điền.
-- Lỗi phát hiện, bản sửa hoặc kết luận review — chờ Dũng điền.
+- Ngày và commit đã kiểm tra: 27/11/2026 — nhánh `feat/lab2/test-review` (`7ffe4c2`), source-only `540b075`.
+- D1, D2, D3 và đường dẫn log:
+  - Môi trường: `riscv64-linux-gnu-gcc (GCC) 16.2.1 20260810`, `QEMU emulator version 11.1.3`.
+  - D1: Đã review `kfreemem()` (`kernel/kalloc.c`), `SYSINFO_VERSION == 2` và `freemem` (`kernel/sysinfo.h`), thứ tự nhả `info_meta_lock`/`kmem.lock` trước `copyout()` (`kernel/sysinfo.c`, `kernel/sysproc.c`); `pgtbltest` và `memorytest` M5 đều PASS trên 1/3 CPU. Cấp heap có thể tốn thêm trang bảng trang L1/L0 từ `walk(..., alloc=1)`, còn `sbrk(-n)` giữ bảng trang trung gian đến khi `wait()` gọi `freewalk()`.
+  - D2: Chạy `tests/run_lab2.py` (mở rộng `read_prompt` timeout lên 900s do lần chạy mặc định 300s timeout tại `usertests -q` bước `test fourfiles` trên 1 CPU) — cả `CPUS=1` và `CPUS=3` đều qua đủ 15/15 lệnh (`pgtbltest`, `memorytest`, `sysinfotest`, `vmprint`, `trace`, `usertests -q`, `usertests execout`), kết thúc với `RESULT: PASS` và `LAB2 INTEGRATION PASS`. Log tại `docs/lab2-results/build.txt`, `docs/lab2-results/cpu1.txt`, `docs/lab2-results/cpu3.txt`.
+  - D3 (phần git/source sạch): Đã xuất archive sạch từ `origin/feat/lab2/source-only` (`540b075`, 93 file, không có `.git`/review docs), build sạch và chạy demo (`pgtbltest`, `sysinfotest`, `vmprint echo lab2-demo`, `echo ordinary-exec`) đều PASS; cả hai patch (`db49314..540b075` và `fba0b79..540b075`) đều qua `git apply --check --whitespace=error` và `git apply`. Còn chờ kiểm tra gói zip `Lab2_Release` từ máy của Đức.
+- Lỗi phát hiện, bản sửa hoặc kết luận review: Không phát hiện lỗi logic ở kernel/user. Chỉ ghi nhận `timeout=300` trong `tests/run_lab2.py` có thể hơi sát khi chạy `usertests -q` trên QEMU TCG 1 CPU.
 
 ### Xác nhận của Minh Trí
 

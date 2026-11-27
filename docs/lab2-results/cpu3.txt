@@ -2,8 +2,8 @@ CPUS=3
 
 xv6 kernel is booting
 
-hart 2 starting
 hart 1 starting
+hart 2 starting
 init: starting sh
 $ pgtbltest
 freemem_test: OK
@@ -24,8 +24,8 @@ FILES id type R W ref users
 0 3 1 1 9 1 2 13
 PROCESSES pid state ppid sched_count FD:file_id
 1 2 0 24 0:0 1:0 2:0
-2 2 1 16 0:0 1:0 2:0
-13 4 2 19 0:0 1:0 2:0
+2 2 1 15 0:0 1:0 2:0
+13 4 2 21 0:0 1:0 2:0
 F7 PASS: live child FD removed, parent object and read preserved
 F1-F4/F6/F9/F13/P1-P4/P6 PASS: metadata, sharing and lifecycle
 F8 PASS: independent processes, same inode and independent offsets
@@ -36,7 +36,7 @@ F10 PASS: descriptor exhaustion and rollback
 F11 PASS: NFILE exhaustion and recovery, distinct from NOFILE
 S5-S6/S8 PASS: concurrent callers and open/dup/pipe/fork/exit churn
 S1-S4/S9 PASS: bad pointers, guard, multipage data and zero padding
-SYSINFO caller stats: failed_calls=0 retries=0
+SYSINFO caller stats: failed_calls=0 retries=2
 LAB1 SYSINFO PASS
 $ echo ordinary-exec
 ordinary-exec
